@@ -1,4 +1,3 @@
-[README.md](https://github.com/user-attachments/files/36267373/README.md)
 # Helium Profile Helper
 
 A windowless macOS agent for Helium's left vertical tab strip. With Helium active,
