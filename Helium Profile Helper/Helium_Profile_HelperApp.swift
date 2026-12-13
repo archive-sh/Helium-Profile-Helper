@@ -47,7 +47,7 @@ final class Helper: NSObject, NSApplicationDelegate {
         browser = helium
         shortcut.start(browser: helium, pid: app.processIdentifier)
         monitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .scrollWheel]
+            matching: [.mouseMoved, .leftMouseDown, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .scrollWheel]
         ) { [weak self] event in self?.handle(event) }
         if monitor == nil { log.error("Could not start the global event monitor.") }
     }
@@ -100,8 +100,9 @@ final class Helper: NSObject, NSApplicationDelegate {
             return
         }
         strip = region
-        // Keep the handoff through the previous swipe's momentum and end phases.
-        if event.type == .scrollWheel && swipe.isListening { handoff = nil }
+        // Closing a tab can replace the AX node under a stationary pointer.
+        // Remember the verified location, but still require a live strip hit for every delta.
+        handoff = StripHandoff(source: focused, target: focused, point: point)
         waitingForReveal = false
         guard event.type == .scrollWheel else { return }
         guard event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty,

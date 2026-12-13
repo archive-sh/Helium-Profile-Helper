@@ -16,7 +16,7 @@ struct StripHandoff<Window: Equatable> {
 }
 
 struct Swipe {
-    private(set) var isListening = false
+    private var isListening = false
     private var dx = 0.0, dy = 0.0
 
     mutating func begin() { self = Swipe(); isListening = true }

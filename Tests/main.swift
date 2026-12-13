@@ -14,6 +14,10 @@ for focus: String? in ["right", nil, "left"] {
 }
 precondition(!handoff.keepsArm(focused: "other", cursor: cursor))
 precondition(!handoff.keepsArm(focused: "left", cursor: CGPoint(x: 200, y: 120)))
+let tabClose = StripHandoff(source: "same", target: "same", point: cursor)
+precondition(tabClose.keepsArm(focused: nil, cursor: cursor))
+precondition(tabClose.keepsArm(focused: "same", cursor: cursor))
+precondition(!tabClose.keepsArm(focused: "different", cursor: cursor))
 precondition(swipe.update(x: -40, y: 0) == nil)
 swipe.begin()
 precondition(swipe.update(x: -24, y: 1) == nil)

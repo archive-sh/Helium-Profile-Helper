@@ -10,7 +10,8 @@ order. This approximates Mission Control, not its thumbnail layout. Swiping outw
 at either end does nothing. Normal scrolling is not intercepted. Leaving
 the strip for the page disarms switching until you touch the edge again. If the
 next window's visible strip is under the stationary cursor, you can swipe again
-without revisiting the edge.
+without revisiting the edge. Closing a tab with its close button also keeps swiping
+armed while the pointer stays on the strip.
 
 While Helium is frontmost, **Command + grave accent** visits each open Incognito
 window once, then returns to the last focused regular window. It does nothing
