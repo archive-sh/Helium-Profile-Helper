@@ -19,7 +19,9 @@ final class Helper: NSObject, NSApplicationDelegate {
     private var strip: AXUIElement?
     private var armed = false
     private var waitingForReveal = false
+    private var handoff: StripHandoff<AXUIElement>?
     private var swipe = Swipe()
+    private var discovery: [AXUIElement] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
@@ -51,14 +53,31 @@ final class Helper: NSObject, NSApplicationDelegate {
         strip = nil
         armed = false
         waitingForReveal = false
+        handoff = nil
         swipe = Swipe()
     }
 
     private func handle(_ event: NSEvent) {
         guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "net.imput.helium",
-              let browser, let point = event.cgEvent?.location,
-              let focused = browser.element(kAXFocusedWindowAttribute),
-              let frame = focused.frame else { reset(); return }
+              let browser, let point = event.cgEvent?.location else { reset(); return }
+        let reportedFocus = browser.element(kAXFocusedWindowAttribute)
+        if let handoff {
+            if handoff.keepsArm(focused: reportedFocus, cursor: point) {
+                if event.type == .scrollWheel, event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty {
+                    if event.phase.contains(.began) { swipe.begin() }
+                    if !event.phase.intersection([.ended, .cancelled]).isEmpty { swipe = Swipe() }
+                }
+                // Raising a window can report the old focus (or no focus) for trailing events.
+                guard reportedFocus == handoff.target else { return }
+            } else {
+                self.handoff = nil
+            }
+        }
+        guard let focused = reportedFocus,
+              let frame = focused.frame else {
+            if handoff == nil { reset() }
+            return
+        }
         if window != focused { reset(); window = focused }
         let edge = isLeftRevealEdge(point, in: frame)
         if event.type != .scrollWheel && edge && !armed { armed = true; waitingForReveal = true }
@@ -67,8 +86,9 @@ final class Helper: NSObject, NSApplicationDelegate {
               let hit = AXUIElementCreateSystemWide().hit(at: point),
               hit.belongs(to: NSWorkspace.shared.frontmostApplication?.processIdentifier),
               let region = hit.leftTabStrip(in: focused, frame: frame, at: point, known: strip) else {
-            swipe = Swipe()
             strip = nil
+            if handoff != nil { return } // Retry the live hit test as the new strip appears.
+            swipe = Swipe()
             // Zen's floating strip begins 8 points in, beyond the 6-point trigger.
             armed = edge || (waitingForReveal && frame.contains(point) &&
                              point.x < frame.minX + 8 && point.y >= frame.minY + 6)
@@ -76,21 +96,25 @@ final class Helper: NSObject, NSApplicationDelegate {
             return
         }
         strip = region
+        // Keep the handoff through the previous swipe's momentum and end phases.
+        if event.type == .scrollWheel && swipe.isListening { handoff = nil }
         waitingForReveal = false
         guard event.type == .scrollWheel else { return }
         guard event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty,
               !event.phase.isEmpty else { swipe = Swipe(); return }
         if event.phase.contains(.began) { swipe.begin() }
         if !event.phase.intersection([.ended, .cancelled]).isEmpty { swipe = Swipe(); return }
-        let physicalX = event.scrollingDeltaX * (event.isDirectionInvertedFromDevice ? 1 : -1)
+        let physicalX = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaX : event.scrollingDeltaX
         if let step = swipe.update(x: physicalX, y: event.scrollingDeltaY) {
             do {
-                if let target = try cycleProfile(step, browser: browser, current: focused) {
+                if let target = try cycleWindow(step, browser: browser, current: focused,
+                                                discovery: &discovery) {
                     window = target
                     strip = nil
+                    handoff = StripHandoff(source: focused, target: target, point: point)
                 }
             }
-            catch { log.error("Profile switch failed: \(error.localizedDescription, privacy: .public)") }
+            catch { log.error("Window switch failed: \(error.localizedDescription, privacy: .public)") }
         }
     }
 }

@@ -7,6 +7,13 @@ for (x, y, expected) in [(0, 6, true), (5, 200, true), (6, 200, false),
 }
 
 var swipe = Swipe()
+let cursor = CGPoint(x: 18, y: 120)
+let handoff = StripHandoff(source: "right", target: "left", point: cursor)
+for focus: String? in ["right", nil, "left"] {
+    precondition(handoff.keepsArm(focused: focus, cursor: cursor))
+}
+precondition(!handoff.keepsArm(focused: "other", cursor: cursor))
+precondition(!handoff.keepsArm(focused: "left", cursor: CGPoint(x: 200, y: 120)))
 precondition(swipe.update(x: -40, y: 0) == nil)
 swipe.begin()
 precondition(swipe.update(x: -24, y: 1) == nil)
@@ -18,19 +25,17 @@ precondition(swipe.update(x: 60, y: 0) == nil)
 swipe.begin()
 precondition(swipe.update(x: 40, y: -3) == 1)
 
-let picker = ["B", "closed", "A", "C"]
-let open: Set<String> = ["A", "B", "C"]
-precondition(adjacentProfile("B", step: 1, ordered: picker, open: open) == "A")
-precondition(adjacentProfile("B", step: -1, ordered: picker, open: open) == "C")
-precondition(adjacentProfile("C", step: 1, ordered: picker, open: open) == "B")
-precondition(adjacentProfile("A", step: -1, ordered: picker, open: ["A"]) == nil)
 let names = ["A": "Work", "B": "Personal", "C": "Helium (Incognito)"]
 precondition(regularProfileID(title: "Budget - Helium - Work", names: names) == "A")
 precondition(regularProfileID(title: "Budget - Work", names: names) == nil)
 precondition(regularProfileID(title: "Budget - Helium - Helium (Incognito)", names: names) == nil)
-let sameProfileWindows = ["Budget - Helium - Work", "Calendar - Helium - Work",
-                          "Private - Helium (Incognito)"]
-let sameProfileOpen = Set(sameProfileWindows.compactMap { regularProfileID(title: $0, names: names) })
-precondition(adjacentProfile("A", step: 1, ordered: picker, open: sameProfileOpen) == nil)
-precondition(adjacentProfile("A", step: 1, ordered: ["A", "A"], open: sameProfileOpen) == nil)
-print("Edge, gesture and profile-order checks passed.")
+precondition(regularProfileID(title: "Budget - Helium", names: ["A": "Work"]) == "A")
+precondition(regularProfileID(title: "Budget - Helium (Incognito)", names: ["A": "Work"]) == nil)
+let arranged = [("work2", frame.offsetBy(dx: 30, dy: 20)), ("personal", frame.offsetBy(dx: 30, dy: 0)),
+                ("work1", frame), ("work3", frame)]
+precondition(adjacentWindow("work1", step: -1, windows: arranged) == nil)
+precondition(adjacentWindow("work1", step: 1, windows: arranged) == "work3")
+precondition(adjacentWindow("work3", step: 1, windows: arranged) == "personal")
+precondition(adjacentWindow("work2", step: -1, windows: arranged) == "personal")
+precondition(adjacentWindow("work2", step: 1, windows: arranged) == nil)
+print("Edge, gesture and window order checks passed.")

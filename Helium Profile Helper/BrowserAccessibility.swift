@@ -1,4 +1,5 @@
 import ApplicationServices
+import AppKit
 import Foundation
 import OSLog
 
@@ -78,42 +79,61 @@ extension AXUIElement {
 private struct LocalState: Decodable {
     struct Profiles: Decodable {
         struct Entry: Decodable { let name: String }
-        let profiles_order: [String]
         let info_cache: [String: Entry]
     }
     let profile: Profiles
 }
 
-func cycleProfile(_ step: Int, browser: AXUIElement, current: AXUIElement) throws -> AXUIElement? {
+private func visibleFrames(for pid: pid_t) -> [CGRect]? {
+    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                kCGNullWindowID) as? [[String: Any]] else { return nil }
+    var frames: [CGRect] = []
+    for row in list {
+        guard row[kCGWindowOwnerPID as String] as? Int32 == pid,
+              row[kCGWindowLayer as String] as? Int == 0,
+              row[kCGWindowAlpha as String] as? Double != 0 else { continue }
+        guard let bounds = row[kCGWindowBounds as String] as? NSDictionary,
+              let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+        frames.append(frame)
+    }
+    return frames
+}
+
+func cycleWindow(_ step: Int, browser: AXUIElement, current: AXUIElement,
+                 discovery: inout [AXUIElement]) throws -> AXUIElement? {
+    guard let app = NSWorkspace.shared.frontmostApplication, browser.belongs(to: app.processIdentifier),
+          let visible = visibleFrames(for: app.processIdentifier) else { return nil }
     let url = URL.applicationSupportDirectory
         .appending(path: "net.imput.helium/Local State")
     let profiles = try JSONDecoder().decode(LocalState.self, from: Data(contentsOf: url)).profile
-    guard profiles.profiles_order.count > 1 else { return nil }
     let names = profiles.info_cache.mapValues(\.name)
     func profile(of window: AXUIElement) -> String? {
         guard window.value(kAXSubroleAttribute) as? String == kAXStandardWindowSubrole,
               let title = window.value(kAXTitleAttribute) as? String else { return nil }
         return regularProfileID(title: title, names: names)
     }
-    guard let active = profile(of: current) else {
+    guard profile(of: current) != nil else {
         log.notice("Focused window has no unambiguous regular profile label.")
         return nil
     }
     guard let windows = browser.value(kAXWindowsAttribute) as? [AXUIElement] else {
         throw CocoaError(.featureUnsupported)
     }
-    var open: [String: AXUIElement] = [:]
-    for window in windows {
-        if let key = profile(of: window), open[key] == nil { open[key] = window }
+    discovery.removeAll { !windows.contains($0) }
+    for window in windows where !discovery.contains(window) { discovery.append(window) }
+    let frames = discovery.compactMap { window -> (id: AXUIElement, frame: CGRect)? in
+        guard window.value(kAXMinimizedAttribute) as? Bool == false,
+              let frame = window.frame else { return nil }
+        return (window, frame)
     }
-    guard let key = adjacentProfile(active, step: step, ordered: profiles.profiles_order, open: Set(open.keys)),
-          let target = open[key], browser.element(kAXFocusedWindowAttribute) == current,
-          profile(of: current) == active, profile(of: target) == key else { return nil }
-    if target.value(kAXMinimizedAttribute) as? Bool == true {
-        try check(AXUIElementSetAttributeValue(target, kAXMinimizedAttribute as CFString, kCFBooleanFalse))
+    let eligible = frames.filter { entry in
+        // AX also lists other Spaces. If equal frames cannot be reconciled, skip the group.
+        visible.filter { $0 == entry.frame }.count == frames.filter { $0.frame == entry.frame }.count &&
+            profile(of: entry.id) != nil
     }
+    guard let target = adjacentWindow(current, step: step, windows: eligible),
+          app.isActive, browser.element(kAXFocusedWindowAttribute) == current else { return nil }
     try check(AXUIElementPerformAction(target, kAXRaiseAction as CFString))
-    try check(AXUIElementSetAttributeValue(target, kAXMainAttribute as CFString, kCFBooleanTrue))
     return target
 }
 

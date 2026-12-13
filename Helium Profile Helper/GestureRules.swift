@@ -5,19 +5,29 @@ func isLeftRevealEdge(_ p: CGPoint, in window: CGRect) -> Bool {
         p.y >= window.minY + 6 && p.y < window.maxY
 }
 
+struct StripHandoff<Window: Equatable> {
+    let source: Window
+    let target: Window
+    let point: CGPoint
+
+    func keepsArm(focused: Window?, cursor: CGPoint) -> Bool {
+        cursor == point && (focused == nil || focused == source || focused == target)
+    }
+}
+
 struct Swipe {
-    private var listening = false
+    private(set) var isListening = false
     private var dx = 0.0, dy = 0.0
 
-    mutating func begin() { self = Swipe(); listening = true }
+    mutating func begin() { self = Swipe(); isListening = true }
 
     mutating func update(x: Double, y: Double) -> Int? {
-        guard listening else { return nil }
+        guard isListening else { return nil }
         dx += x
         dy += y
-        if abs(dy) >= 12 && abs(dy) >= abs(dx) { listening = false }
-        guard listening, abs(dx) >= 32, abs(dx) > 1.5 * abs(dy) else { return nil }
-        listening = false
+        if abs(dy) >= 12 && abs(dy) >= abs(dx) { isListening = false }
+        guard isListening, abs(dx) >= 32, abs(dx) > 1.5 * abs(dy) else { return nil }
+        isListening = false
         return dx < 0 ? -1 : 1
     }
 }
@@ -26,12 +36,16 @@ func regularProfileID(title: String, names: [String: String]) -> String? {
     // Chromium appends the private-mode annotation after the entire browser title.
     guard ![" (Incognito)", " (Guest)", " (Isolated)"].contains(where: title.hasSuffix) else { return nil }
     let matches = names.filter { !$0.value.isEmpty && title.hasSuffix(" - Helium - " + $0.value) }
+    if matches.isEmpty, names.count == 1, title.hasSuffix(" - Helium") { return names.first?.key }
     return matches.count == 1 ? matches.first?.key : nil
 }
 
-func adjacentProfile(_ current: String, step: Int, ordered: [String], open: Set<String>) -> String? {
-    let candidates = ordered.filter(open.contains)
-    guard candidates.count > 1, let i = candidates.firstIndex(of: current) else { return nil }
-    let next = candidates[(i + step + candidates.count) % candidates.count]
-    return next == current ? nil : next
+func adjacentWindow<ID: Equatable>(_ current: ID, step: Int, windows: [(id: ID, frame: CGRect)]) -> ID? {
+    let ordered = windows.sorted { a, b in
+        if a.frame.minX != b.frame.minX { return a.frame.minX < b.frame.minX }
+        return a.frame.minY < b.frame.minY
+    }
+    guard let i = ordered.firstIndex(where: { $0.id == current }),
+          ordered.indices.contains(i + step) else { return nil }
+    return ordered[i + step].id
 }
