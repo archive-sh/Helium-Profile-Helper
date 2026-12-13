@@ -22,6 +22,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     private var handoff: StripHandoff<AXUIElement>?
     private var swipe = Swipe()
     private var discovery: [AXUIElement] = []
+    private let shortcut = IncognitoShortcut()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
@@ -38,10 +39,13 @@ final class Helper: NSObject, NSApplicationDelegate {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         browser = nil
+        shortcut.stop()
         reset()
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.bundleIdentifier == "net.imput.helium" else { return }
-        browser = AXUIElementCreateApplication(app.processIdentifier)
+        let helium = AXUIElementCreateApplication(app.processIdentifier)
+        browser = helium
+        shortcut.start(browser: helium, pid: app.processIdentifier)
         monitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .scrollWheel]
         ) { [weak self] event in self?.handle(event) }

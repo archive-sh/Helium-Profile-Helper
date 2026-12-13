@@ -99,20 +99,31 @@ private func visibleFrames(for pid: pid_t) -> [CGRect]? {
     return frames
 }
 
+func profileNames() throws -> [String: String] {
+    let url = URL.applicationSupportDirectory
+        .appending(path: "net.imput.helium/Local State")
+    let profiles = try JSONDecoder().decode(LocalState.self, from: Data(contentsOf: url)).profile
+    return profiles.info_cache.mapValues(\.name)
+}
+
+extension AXUIElement {
+    var standardTitle: String? {
+        guard value(kAXSubroleAttribute) as? String == kAXStandardWindowSubrole else { return nil }
+        return value(kAXTitleAttribute) as? String
+    }
+
+    func raise() throws { try check(AXUIElementPerformAction(self, kAXRaiseAction as CFString)) }
+}
+
 func cycleWindow(_ step: Int, browser: AXUIElement, current: AXUIElement,
                  discovery: inout [AXUIElement]) throws -> AXUIElement? {
     guard let app = NSWorkspace.shared.frontmostApplication, browser.belongs(to: app.processIdentifier),
           let visible = visibleFrames(for: app.processIdentifier) else { return nil }
-    let url = URL.applicationSupportDirectory
-        .appending(path: "net.imput.helium/Local State")
-    let profiles = try JSONDecoder().decode(LocalState.self, from: Data(contentsOf: url)).profile
-    let names = profiles.info_cache.mapValues(\.name)
-    func profile(of window: AXUIElement) -> String? {
-        guard window.value(kAXSubroleAttribute) as? String == kAXStandardWindowSubrole,
-              let title = window.value(kAXTitleAttribute) as? String else { return nil }
-        return regularProfileID(title: title, names: names)
+    let names = try profileNames()
+    func isRegular(_ window: AXUIElement) -> Bool {
+        window.standardTitle.flatMap { regularProfileID(title: $0, names: names) } != nil
     }
-    guard profile(of: current) != nil else {
+    guard isRegular(current) else {
         log.notice("Focused window has no unambiguous regular profile label.")
         return nil
     }
@@ -129,11 +140,11 @@ func cycleWindow(_ step: Int, browser: AXUIElement, current: AXUIElement,
     let eligible = frames.filter { entry in
         // AX also lists other Spaces. If equal frames cannot be reconciled, skip the group.
         visible.filter { $0 == entry.frame }.count == frames.filter { $0.frame == entry.frame }.count &&
-            profile(of: entry.id) != nil
+            isRegular(entry.id)
     }
     guard let target = adjacentWindow(current, step: step, windows: eligible),
           app.isActive, browser.element(kAXFocusedWindowAttribute) == current else { return nil }
-    try check(AXUIElementPerformAction(target, kAXRaiseAction as CFString))
+    try target.raise()
     return target
 }
 

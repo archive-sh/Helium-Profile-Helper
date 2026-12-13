@@ -45,7 +45,29 @@ func adjacentWindow<ID: Equatable>(_ current: ID, step: Int, windows: [(id: ID, 
         if a.frame.minX != b.frame.minX { return a.frame.minX < b.frame.minX }
         return a.frame.minY < b.frame.minY
     }
+
     guard let i = ordered.firstIndex(where: { $0.id == current }),
           ordered.indices.contains(i + step) else { return nil }
     return ordered[i + step].id
+}
+
+struct PrivateCycle<ID: Equatable> {
+    private var lastNormal: ID?
+    private var visited: [ID] = []
+
+    mutating func focusedNormal(_ window: ID) {
+        lastNormal = window
+        visited.removeAll()
+    }
+
+    mutating func next(from current: ID, normal: [ID], incognito: [ID]) -> ID? {
+        if normal.contains(current) {
+            focusedNormal(current)
+        } else if incognito.contains(current) {
+            if !visited.contains(current) { visited.append(current) }
+        } else { return nil }
+        if let next = incognito.first(where: { !visited.contains($0) }) { return next }
+        guard let lastNormal, current != lastNormal, normal.contains(lastNormal) else { return nil }
+        return lastNormal
+    }
 }

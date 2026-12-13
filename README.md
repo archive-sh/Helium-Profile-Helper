@@ -12,6 +12,11 @@ the strip for the page disarms switching until you touch the edge again. If the
 next window's visible strip is under the stationary cursor, you can swipe again
 without revisiting the edge.
 
+While Helium is frontmost, **Command + grave accent** visits each open Incognito
+window once, then returns to the last focused regular window. It does nothing
+if there are no Incognito windows, and never opens one or substitutes a different
+regular window if the return window has closed. Other apps keep their shortcut.
+
 Run `sh install.sh` from this checkout with Xcode installed. It installs the app
 in `~/Applications` and a per-user LaunchAgent that starts it now and at login,
 and restarts it if it exits. Allow **Helium Profile Helper** under **System
@@ -31,7 +36,7 @@ left tab strip. A hidden strip or a web page at the same coordinates does not co
 
 The helper reads the standard Helium `Local State` profile names and matches
 regular windows by their Chromium accessibility profile suffix. It skips closed
-profiles and does not create windows. Incognito windows are neither sources nor
+profiles and does not create windows. For swipes, Incognito windows are neither sources nor
 destinations. Minimized windows are skipped, as are windows that cannot be
 positively matched to the visible desktop. Unrecognized or ambiguous labels are not
 selected; give profiles distinct names. A precision scrolling device emitting
