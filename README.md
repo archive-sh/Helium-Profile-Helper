@@ -14,7 +14,9 @@ without revisiting the edge. Closing a tab with its close button also keeps swip
 armed while the pointer stays on the strip.
 
 While Helium is frontmost, **Command + `** visits each open Incognito
-window once, then returns to the last focused regular window. It does nothing
+window once, then returns to the last focused regular window. If the pointer
+stays over the vertical strip through the switch, you can swipe immediately
+in the regular window without moving back to the edge. The shortcut does nothing
 if there are no Incognito windows, and never opens one or substitutes a different
 regular window if the return window has closed. Other apps keep their shortcut.
 

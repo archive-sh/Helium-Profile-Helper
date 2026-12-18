@@ -13,6 +13,11 @@ struct StripHandoff<Window: Equatable> {
     func keepsArm(focused: Window?, cursor: CGPoint) -> Bool {
         cursor == point && (focused == nil || focused == source || focused == target)
     }
+
+    func continuing(from current: Window, to next: Window, cursor: CGPoint) -> Self? {
+        guard current == target, cursor == point else { return nil }
+        return Self(source: current, target: next, point: point)
+    }
 }
 
 struct Swipe {

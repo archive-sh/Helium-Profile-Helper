@@ -4,6 +4,7 @@ import Carbon.HIToolbox
 import OSLog
 
 final class IncognitoShortcut {
+    var onSwitch: ((AXUIElement, AXUIElement, CGPoint) -> Void)?
     private var browser: AXUIElement?
     private var tap: CFMachPort?
     private var observer: AXObserver?
@@ -38,7 +39,8 @@ final class IncognitoShortcut {
                           let browser = shortcut.browser,
                           browser.belongs(to: NSWorkspace.shared.frontmostApplication?.processIdentifier) {
                     if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
-                        DispatchQueue.main.async { shortcut.route(browser) }
+                        let point = event.location
+                        DispatchQueue.main.async { shortcut.route(browser, at: point) }
                     }
                     return nil
                 }
@@ -67,7 +69,7 @@ final class IncognitoShortcut {
         } catch { log.error("Could not identify focused profile: \(error.localizedDescription, privacy: .public)") }
     }
 
-    private func route(_ browser: AXUIElement) {
+    private func route(_ browser: AXUIElement, at point: CGPoint) {
         guard self.browser == browser, browser.belongs(to: NSWorkspace.shared.frontmostApplication?.processIdentifier),
               let current = browser.element(kAXFocusedWindowAttribute) else { return }
         do {
@@ -91,6 +93,7 @@ final class IncognitoShortcut {
                 guard result == .success else { throw NSError(domain: "Accessibility", code: Int(result.rawValue)) }
             }
             try target.raise()
+            onSwitch?(current, target, point)
         } catch { log.error("Incognito shortcut failed: \(error.localizedDescription, privacy: .public)") }
     }
 }

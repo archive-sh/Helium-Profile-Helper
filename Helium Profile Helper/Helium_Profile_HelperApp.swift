@@ -25,6 +25,9 @@ final class Helper: NSObject, NSApplicationDelegate {
     private let shortcut = IncognitoShortcut()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        shortcut.onSwitch = { [weak self] source, target, point in
+            self?.continueSwiping(from: source, to: target, at: point)
+        }
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         if !AXIsProcessTrustedWithOptions(options) {
             log.notice("Waiting for Accessibility permission.")
@@ -59,6 +62,17 @@ final class Helper: NSObject, NSApplicationDelegate {
         waitingForReveal = false
         handoff = nil
         swipe = Swipe()
+    }
+
+    private func continueSwiping(from source: AXUIElement, to target: AXUIElement, at point: CGPoint) {
+        guard let next = handoff?.continuing(from: source, to: target, cursor: point) else {
+            reset()
+            return
+        }
+        window = target
+        strip = nil
+        swipe = Swipe()
+        handoff = next
     }
 
     private func handle(_ event: NSEvent) {
@@ -114,9 +128,7 @@ final class Helper: NSObject, NSApplicationDelegate {
             do {
                 if let target = try cycleWindow(step, browser: browser, current: focused,
                                                 discovery: &discovery) {
-                    window = target
-                    strip = nil
-                    handoff = StripHandoff(source: focused, target: target, point: point)
+                    continueSwiping(from: focused, to: target, at: point)
                 }
             }
             catch { log.error("Window switch failed: \(error.localizedDescription, privacy: .public)") }
