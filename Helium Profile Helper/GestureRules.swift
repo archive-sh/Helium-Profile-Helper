@@ -20,8 +20,20 @@ struct StripHandoff<Window: Equatable> {
     }
 }
 
+struct ScrollCapture {
+    private var horizontal: Bool?
+
+    mutating func intercept(x: Double, y: Double, began: Bool, momentum: Bool, overStrip: Bool) -> Bool {
+        if began { horizontal = nil }
+        if !momentum, horizontal == nil, x != 0 || y != 0 {
+            horizontal = overStrip && abs(x) > 1.5 * abs(y)
+        }
+        return horizontal == true
+    }
+}
+
 struct Swipe {
-    private var isListening = false
+    private(set) var isListening = false
     private var dx = 0.0, dy = 0.0
 
     mutating func begin() { self = Swipe(); isListening = true }
@@ -45,12 +57,25 @@ func regularProfileID(title: String, names: [String: String]) -> String? {
     return matches.count == 1 ? matches.first?.key : nil
 }
 
-func adjacentWindow<ID: Equatable>(_ current: ID, step: Int, windows: [(id: ID, frame: CGRect)]) -> ID? {
-    let ordered = windows.sorted { a, b in
-        if a.frame.minX != b.frame.minX { return a.frame.minX < b.frame.minX }
-        return a.frame.minY < b.frame.minY
+struct WindowOrder<ID: Equatable> {
+    private(set) var windows: [ID] = []
+
+    mutating func created(_ id: ID) {
+        if !windows.contains(id) { windows.append(id) }
     }
 
+    mutating func sync(frontToBack: [ID]) {
+        windows.removeAll { !frontToBack.contains($0) }
+        for id in frontToBack.reversed() { created(id) }
+    }
+}
+
+func adjacentWindow<ID: Equatable>(_ current: ID, step: Int, windows: [(id: ID, profile: String)]) -> ID? {
+    var ordered = windows
+    if let firstDefault = ordered.firstIndex(where: { $0.profile == "Default" }) {
+        let pinned = ordered.remove(at: firstDefault)
+        ordered.insert(pinned, at: 0)
+    }
     guard let i = ordered.firstIndex(where: { $0.id == current }),
           ordered.indices.contains(i + step) else { return nil }
     return ordered[i + step].id

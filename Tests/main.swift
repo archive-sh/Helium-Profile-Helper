@@ -6,6 +6,14 @@ for (x, y, expected) in [(0, 6, true), (5, 200, true), (6, 200, false),
     precondition(isLeftRevealEdge(CGPoint(x: -1200 + x, y: 120 + y), in: frame) == expected)
 }
 
+var capture = ScrollCapture()
+precondition(capture.intercept(x: 8, y: 1, began: true, momentum: false, overStrip: true))
+precondition(capture.intercept(x: 0, y: 2, began: false, momentum: false, overStrip: false))
+precondition(capture.intercept(x: 5, y: 0, began: false, momentum: true, overStrip: false))
+precondition(!capture.intercept(x: 0, y: 8, began: true, momentum: false, overStrip: true))
+precondition(!capture.intercept(x: 8, y: 0, began: false, momentum: false, overStrip: true))
+precondition(!capture.intercept(x: 8, y: 0, began: true, momentum: false, overStrip: false))
+
 var swipe = Swipe()
 let cursor = CGPoint(x: 18, y: 120)
 let handoff = StripHandoff(source: "right", target: "left", point: cursor)
@@ -41,13 +49,19 @@ precondition(regularProfileID(title: "Budget - Work", names: names) == nil)
 precondition(regularProfileID(title: "Budget - Helium - Helium (Incognito)", names: names) == nil)
 precondition(regularProfileID(title: "Budget - Helium", names: ["A": "Work"]) == "A")
 precondition(regularProfileID(title: "Budget - Helium (Incognito)", names: ["A": "Work"]) == nil)
-let arranged = [("work2", frame.offsetBy(dx: 30, dy: 20)), ("personal", frame.offsetBy(dx: 30, dy: 0)),
-                ("work1", frame), ("work3", frame)]
-precondition(adjacentWindow("work1", step: -1, windows: arranged) == nil)
-precondition(adjacentWindow("work1", step: 1, windows: arranged) == "work3")
-precondition(adjacentWindow("work3", step: 1, windows: arranged) == "personal")
-precondition(adjacentWindow("work2", step: -1, windows: arranged) == "personal")
-precondition(adjacentWindow("work2", step: 1, windows: arranged) == nil)
+var order = WindowOrder<String>()
+order.sync(frontToBack: ["home", "work"])
+order.created("new")
+order.created("home2")
+order.sync(frontToBack: ["work", "home2", "home", "new"])
+let arranged = order.windows.map { (id: $0, profile: $0.hasPrefix("home") ? "Default" : "Work") }
+precondition(adjacentWindow("home", step: -1, windows: arranged) == nil)
+precondition(adjacentWindow("home", step: 1, windows: arranged) == "work")
+precondition(adjacentWindow("work", step: -1, windows: arranged) == "home")
+precondition(adjacentWindow("home2", step: -1, windows: arranged) == "new")
+precondition(adjacentWindow("home2", step: 1, windows: arranged) == nil)
+order.sync(frontToBack: ["home2", "work", "new"])
+precondition(order.windows == ["work", "new", "home2"])
 print("Edge, gesture and window order checks passed.")
 
 var cycle = PrivateCycle<String>()

@@ -4,10 +4,14 @@ A windowless macOS agent for Helium's left vertical tab strip. With Helium activ
 touch the window's left edge, move onto the visible strip and swipe horizontally
 with two fingers. Swipes step between regular Helium windows on the current desktop,
 including windows of the same profile. Swipe left for the previous window and right
-for the next, regardless of the Natural Scrolling setting. The order is left to right by window position,
-then top to bottom for equal x positions. Coincident windows keep their discovery
-order. This approximates Mission Control, not its thumbnail layout. Swiping outward
-at either end does nothing. Normal scrolling is not intercepted. Leaving
+for the next, regardless of the Natural Scrolling setting. The first eligible window
+of Helium's Default profile stays leftmost. Other windows follow opening order,
+newest on the right. Moving or focusing a window does not reorder it. For windows
+already open when the helper starts, it estimates opening order from back to front.
+Swiping outward
+at either end does nothing. The helper consumes horizontal trackpad swipes
+starting on the armed strip, including their momentum, so Helium doesn't also
+scroll during the switch. Vertical scrolling passes through. Leaving
 the strip for the page disarms switching until you touch the edge again. If the
 next window's visible strip is under the stationary cursor, you can swipe again
 without revisiting the edge. Closing a tab with its close button also keeps swiping

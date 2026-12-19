@@ -5,6 +5,8 @@ import OSLog
 
 final class IncognitoShortcut {
     var onSwitch: ((AXUIElement, AXUIElement, CGPoint) -> Void)?
+    var onWindowCreated: ((AXUIElement) -> Void)?
+    var interceptScroll: ((NSEvent) -> Bool)?
     private var browser: AXUIElement?
     private var tap: CFMachPort?
     private var observer: AXObserver?
@@ -14,25 +16,37 @@ final class IncognitoShortcut {
         self.browser = browser
         let context = Unmanaged.passUnretained(self).toOpaque()
         var watcher: AXObserver?
-        let status = AXObserverCreate(pid, { _, _, _, context in
+        let status = AXObserverCreate(pid, { _, element, notification, context in
             guard let context else { return }
             MainActor.assumeIsolated {
-                Unmanaged<IncognitoShortcut>.fromOpaque(context).takeUnretainedValue().rememberFocus()
+                let shortcut = Unmanaged<IncognitoShortcut>.fromOpaque(context).takeUnretainedValue()
+                if notification as String == kAXWindowCreatedNotification {
+                    shortcut.onWindowCreated?(element)
+                } else {
+                    shortcut.rememberFocus()
+                }
             }
         }, &watcher)
         if status == .success, let watcher,
            AXObserverAddNotification(watcher, browser, kAXFocusedWindowChangedNotification as CFString, context) == .success {
             observer = watcher
+            if AXObserverAddNotification(watcher, browser, kAXWindowCreatedNotification as CFString, context) != .success {
+                log.error("Could not observe new Helium windows; using discovery order.")
+            }
             CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(watcher), .commonModes)
         } else { log.error("Could not observe Helium window focus for shortcut return.") }
         rememberFocus()
         tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-                                eventsOfInterest: 1 << CGEventType.keyDown.rawValue, callback: { _, type, event, context in
+                                eventsOfInterest: (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.scrollWheel.rawValue),
+                                callback: { _, type, event, context in
             guard let context else { return Unmanaged.passUnretained(event) }
             let shortcut = Unmanaged<IncognitoShortcut>.fromOpaque(context).takeUnretainedValue()
             return MainActor.assumeIsolated {
                 if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
                     if let tap = shortcut.tap { CGEvent.tapEnable(tap: tap, enable: true) }
+                } else if type == .scrollWheel, let scroll = NSEvent(cgEvent: event),
+                          shortcut.interceptScroll?(scroll) == true {
+                    return nil
                 } else if type == .keyDown,
                           event.getIntegerValueField(.keyboardEventKeycode) == kVK_ANSI_Grave,
                           event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn]) == .maskCommand,

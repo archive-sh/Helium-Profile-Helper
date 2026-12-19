@@ -21,10 +21,15 @@ final class Helper: NSObject, NSApplicationDelegate {
     private var waitingForReveal = false
     private var handoff: StripHandoff<AXUIElement>?
     private var swipe = Swipe()
-    private var discovery: [AXUIElement] = []
+    private var capture = ScrollCapture()
+    private var discovery = WindowOrder<AXUIElement>()
     private let shortcut = IncognitoShortcut()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        shortcut.interceptScroll = { [weak self] event in
+            self?.interceptScroll(event) ?? false
+        }
+        shortcut.onWindowCreated = { [weak self] window in self?.discovery.created(window) }
         shortcut.onSwitch = { [weak self] source, target, point in
             self?.continueSwiping(from: source, to: target, at: point)
         }
@@ -43,16 +48,35 @@ final class Helper: NSObject, NSApplicationDelegate {
         monitor = nil
         browser = nil
         shortcut.stop()
+        capture = ScrollCapture()
         reset()
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.bundleIdentifier == "net.imput.helium" else { return }
         let helium = AXUIElementCreateApplication(app.processIdentifier)
         browser = helium
+        if let windows = helium.value(kAXWindowsAttribute) as? [AXUIElement] {
+            discovery.sync(frontToBack: windows)
+        }
         shortcut.start(browser: helium, pid: app.processIdentifier)
         monitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.mouseMoved, .leftMouseDown, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .scrollWheel]
         ) { [weak self] event in self?.handle(event) }
         if monitor == nil { log.error("Could not start the global event monitor.") }
+    }
+
+    private func interceptScroll(_ event: NSEvent) -> Bool {
+        guard event.hasPreciseScrollingDeltas, let point = event.cgEvent?.location,
+              !event.phase.isEmpty || !event.momentumPhase.isEmpty,
+              NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "net.imput.helium" else { return false }
+        let momentum = !event.momentumPhase.isEmpty
+        guard capture.intercept(x: event.scrollingDeltaX, y: event.scrollingDeltaY,
+                                began: event.phase.contains(.began) || event.phase.contains(.mayBegin),
+                                momentum: momentum, overStrip: armed && handoff?.point == point) else { return false }
+        // Suppressed events never reach the global monitor. Keep AX work out of the tap.
+        if !momentum {
+            DispatchQueue.main.async { [weak self] in self?.handle(event) }
+        }
+        return true
     }
 
     private func reset() {
@@ -76,15 +100,17 @@ final class Helper: NSObject, NSApplicationDelegate {
     }
 
     private func handle(_ event: NSEvent) {
+        if event.type == .scrollWheel {
+            guard event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty else { return }
+            if !event.phase.intersection([.ended, .cancelled]).isEmpty { swipe = Swipe(); return }
+            guard event.phase.contains(.began) || swipe.isListening else { return }
+        }
         guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "net.imput.helium",
               let browser, let point = event.cgEvent?.location else { reset(); return }
         let reportedFocus = browser.element(kAXFocusedWindowAttribute)
         if let handoff {
             if handoff.keepsArm(focused: reportedFocus, cursor: point) {
-                if event.type == .scrollWheel, event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty {
-                    if event.phase.contains(.began) { swipe.begin() }
-                    if !event.phase.intersection([.ended, .cancelled]).isEmpty { swipe = Swipe() }
-                }
+                if event.type == .scrollWheel && event.phase.contains(.began) { swipe.begin() }
                 // Raising a window can report the old focus (or no focus) for trailing events.
                 guard reportedFocus == handoff.target else { return }
             } else {
@@ -119,11 +145,8 @@ final class Helper: NSObject, NSApplicationDelegate {
         handoff = StripHandoff(source: focused, target: focused, point: point)
         waitingForReveal = false
         guard event.type == .scrollWheel else { return }
-        guard event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty,
-              !event.phase.isEmpty else { swipe = Swipe(); return }
         if event.phase.contains(.began) { swipe.begin() }
-        if !event.phase.intersection([.ended, .cancelled]).isEmpty { swipe = Swipe(); return }
-        let physicalX = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaX : event.scrollingDeltaX
+        let physicalX = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
         if let step = swipe.update(x: physicalX, y: event.scrollingDeltaY) {
             do {
                 if let target = try cycleWindow(step, browser: browser, current: focused,

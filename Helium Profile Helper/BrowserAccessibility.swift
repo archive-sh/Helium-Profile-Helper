@@ -116,31 +116,31 @@ extension AXUIElement {
 }
 
 func cycleWindow(_ step: Int, browser: AXUIElement, current: AXUIElement,
-                 discovery: inout [AXUIElement]) throws -> AXUIElement? {
+                 discovery: inout WindowOrder<AXUIElement>) throws -> AXUIElement? {
     guard let app = NSWorkspace.shared.frontmostApplication, browser.belongs(to: app.processIdentifier),
           let visible = visibleFrames(for: app.processIdentifier) else { return nil }
     let names = try profileNames()
-    func isRegular(_ window: AXUIElement) -> Bool {
-        window.standardTitle.flatMap { regularProfileID(title: $0, names: names) } != nil
+    func profile(_ window: AXUIElement) -> String? {
+        window.standardTitle.flatMap { regularProfileID(title: $0, names: names) }
     }
-    guard isRegular(current) else {
+    guard profile(current) != nil else {
         log.notice("Focused window has no unambiguous regular profile label.")
         return nil
     }
     guard let windows = browser.value(kAXWindowsAttribute) as? [AXUIElement] else {
         throw CocoaError(.featureUnsupported)
     }
-    discovery.removeAll { !windows.contains($0) }
-    for window in windows where !discovery.contains(window) { discovery.append(window) }
-    let frames = discovery.compactMap { window -> (id: AXUIElement, frame: CGRect)? in
+    discovery.sync(frontToBack: windows)
+    let frames = discovery.windows.compactMap { window -> (id: AXUIElement, frame: CGRect)? in
         guard window.value(kAXMinimizedAttribute) as? Bool == false,
               let frame = window.frame else { return nil }
         return (window, frame)
     }
-    let eligible = frames.filter { entry in
+    let eligible = frames.compactMap { entry -> (id: AXUIElement, profile: String)? in
         // AX also lists other Spaces. If equal frames cannot be reconciled, skip the group.
-        visible.filter { $0 == entry.frame }.count == frames.filter { $0.frame == entry.frame }.count &&
-            isRegular(entry.id)
+        guard visible.filter({ $0 == entry.frame }).count == frames.filter({ $0.frame == entry.frame }).count,
+              let key = profile(entry.id) else { return nil }
+        return (entry.id, key)
     }
     guard let target = adjacentWindow(current, step: step, windows: eligible),
           app.isActive, browser.element(kAXFocusedWindowAttribute) == current else { return nil }
