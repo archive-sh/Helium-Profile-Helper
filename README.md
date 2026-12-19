@@ -24,11 +24,30 @@ in the regular window without moving back to the edge. The shortcut does nothing
 if there are no Incognito windows, and never opens one or substitutes a different
 regular window if the return window has closed. Other apps keep their shortcut.
 
-Run `sh install.sh` from this checkout with Xcode installed. It installs the app
+Run `sh install.sh` from a Git clone with Xcode installed. It installs the app
 in `~/Applications` and a per-user LaunchAgent that starts it now and at login,
 and restarts it if it exits. Allow **Helium Profile Helper** under **System
 Settings > Privacy & Security > Accessibility**. If macOS asks to restart it,
 run `launchctl kickstart -k "gui/$(id -u)/com.dev.Helium-Profile-Helper"`.
+
+## Updates
+
+Existing users need to pull this feature and run `sh install.sh` once. The
+installed helper checks the public GitHub `main` branch on first launch and
+every 24 hours after that, including across restarts. Multiple pushes between
+checks produce one prompt for the latest commit. **Not Now** postpones the
+prompt until the next daily check. No GitHub account or release tag is required.
+
+**Update and Restart** downloads the displayed commit into a temporary checkout,
+builds it with your local Xcode and signing configuration, verifies the app
+signature and revision, and replaces the installed helper. The login agent
+restarts it without closing Helium. Your original checkout is not changed.
+Keep Xcode installed. Only approve updates if you trust the repository: building
+a commit can run code from that commit. Local uncommitted changes to the installed
+build are not preserved. For development, builds without an embedded Git revision
+skip update checks.
+
+## How it works
 
 The agent runs independently of the Helium process and does not require opening
 a helper window. Only the strip under the cursor needs to be reachable; overlapping

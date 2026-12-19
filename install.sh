@@ -7,8 +7,10 @@ label=com.dev.Helium-Profile-Helper
 domain="gui/$(id -u)"
 app="$HOME/Applications/$name.app"
 agent="$HOME/Library/LaunchAgents/$label.plist"
+revision=$(git rev-parse --verify HEAD)
 
 xcodebuild -quiet -project "$name.xcodeproj" -scheme "$name" -configuration Release \
+    SOURCE_REVISION="$revision" \
     -destination "platform=macOS,arch=$(uname -m)" DSTROOT="$HOME" INSTALL_PATH=/Applications \
     INSTALL_OWNER="$(id -un)" INSTALL_GROUP="$(id -gn)" install
 codesign --verify "$app"

@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 import OSLog
 
-let log = Logger(subsystem: "com.dev.Helium-Profile-Helper", category: "helper")
+nonisolated let log = Logger(subsystem: "com.dev.Helium-Profile-Helper", category: "helper")
 
 @main
 final class Helper: NSObject, NSApplicationDelegate {
@@ -26,6 +26,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     private let shortcut = IncognitoShortcut()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { await UpdateChecker.run() }
         shortcut.interceptScroll = { [weak self] event in
             self?.interceptScroll(event) ?? false
         }
